@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("Staff") // Admin | Exam Cell | Staff | Invigilator
+  status       String   @default("Active") // Active | Inactive
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@map("users")
+}
+
+model RolePermission {
+  id        String  @id @default(cuid())
+  role      String
+  module    String
+  canView   Boolean @default(false) @map("can_view")
+  canCreate Boolean @default(false) @map("can_create")
+  canEdit   Boolean @default(false) @map("can_edit")
+  canDelete Boolean @default(false) @map("can_delete")
+
+  @@unique([role, module])
+  @@map("role_permissions")
+}
+
+model AppSettings {
+  id              String @id @default("default")
+  collegeName     String @map("college_name")
+  collegeSubtitle String @map("college_subtitle")
+  accentColor     String @default("rose") @map("accent_color")
+  compactSidebar  Boolean @default(false) @map("compact_sidebar")
+
+  @@map("app_settings")
+}
+
+model ClassGroup {
+  id         String @id @default(cuid())
+  name       String @unique
+  department String
+  year       String
+  section    String
+
+  students   Student[]
+  subjects   Subject[]
+  exams      Exam[]
+  seats      SeatAllocation[]
+
+  @@map("classes")
+}
+
+model Teacher {
+  id          String @id @default(cuid())
+  employeeId  String @unique @map("employee_id")
+  name        String
+  department  String
+  designation String
+  email       String
+  phone       String
+
+  allotments  RoomAllotment[]
+
+  @@map("teachers")
+}
+
+model Subject {
+  id         String @id @default(cuid())
+  code       String @unique
+  name       String
+  department String
+  classId    String @map("class_id")
+
+  classGroup ClassGroup       @relation(fields: [classId], references: [id], onDelete: Restrict)
+  exams      Exam[]
+  seats      SeatAllocation[]
+
+  @@map("subjects")
+}
+
+model Student {
+  id         String @id @default(cuid())
+  registerNo String @unique @map("register_no")
+  name       String
+  classId    String @map("class_id")
+  email      String
+
+  classGroup ClassGroup       @relation(fields: [classId], references: [id], onDelete: Restrict)
+  seats      SeatAllocation[]
+
+  @@map("students")
+}
+
+model RoomType {
+  id          String @id @default(cuid())
+  name        String @unique
+  description String
+
+  rooms       Room[]
+
+  @@map("room_types")
+}
+
+model Room {
+  id            String @id @default(cuid())
+  roomNo        String @unique @map("room_no")
+  building      String
+  roomTypeId    String @map("room_type_id")
+  rows          Int
+  cols          Int
+  seatsPerBench Int    @map("seats_per_bench")
+
+  roomType      RoomType        @relation(fields: [roomTypeId], references: [id], onDelete: Restrict)
+  allotments    RoomAllotment[]
+
+  @@map("rooms")
+}
+
+model Exam {
+  id        String @id @default(cuid())
+  title     String
+  date      String // YYYY-MM-DD
+  session   String // FN | AN
+  startTime String @map("start_time")
+  endTime   String @map("end_time")
+  subjectId String @map("subject_id")
+  classId   String @map("class_id")
+
+  subject    Subject          @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  classGroup ClassGroup       @relation(fields: [classId], references: [id], onDelete: Restrict)
+  seats      SeatAllocation[]
+
+  @@unique([date, session, classId])
+  @@map("exams")
+}
+
+model RoomAllotment {
+  id            String   @id @default(cuid())
+  date          String
+  session       String
+  roomId        String   @map("room_id")
+  invigilatorId String?  @map("invigilator_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  room        Room             @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  invigilator Teacher?         @relation(fields: [invigilatorId], references: [id], onDelete: SetNull)
+  seats       SeatAllocation[]
+
+  @@unique([date, session, roomId])
+  @@map("room_allotments")
+}
+
+model SeatAllocation {
+  id          String  @id @default(cuid())
+  allotmentId String  @map("allotment_id")
+  seatLabel   String  @map("seat_label")
+  row         Int
+  col         Int
+  benchSlot   Int     @map("bench_slot")
+  studentId   String  @map("student_id")
+  examId      String? @map("exam_id")
+  classId     String  @map("class_id")
+  subjectId   String? @map("subject_id")
+
+  allotment  RoomAllotment @relation(fields: [allotmentId], references: [id], onDelete: Cascade)
+  student    Student       @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  exam       Exam?         @relation(fields: [examId], references: [id], onDelete: SetNull)
+  classGroup ClassGroup    @relation(fields: [classId], references: [id], onDelete: Restrict)
+  subject    Subject?      @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+
+  @@unique([allotmentId, row, col, benchSlot])
+  @@map("seat_allocations")
+}
