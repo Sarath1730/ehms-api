@@ -5,13 +5,18 @@ import { prisma } from '../lib/prisma.js';
 export interface AuthPayload {
   userId: string;
   role: string;
+  tokenVersion: number;
 }
 
 export interface AuthedRequest extends Request {
   auth?: AuthPayload;
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'ehms-super-secret-change-in-production';
+const rawJwtSecret = process.env.JWT_SECRET?.trim();
+if (!rawJwtSecret || rawJwtSecret.length < 16) {
+  throw new Error('FATAL: JWT_SECRET environment variable is missing or invalid (minimum 16 characters required).');
+}
+const JWT_SECRET: string = rawJwtSecret;
 
 export function signToken(payload: AuthPayload): string {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
@@ -28,11 +33,11 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
     const token = header.slice(7);
     const decoded = jwt.verify(token, JWT_SECRET) as AuthPayload;
     const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
-    if (!user || user.status === 'Inactive') {
-      res.status(401).json({ error: 'Account inactive or not found' });
+    if (!user || user.status === 'Inactive' || decoded.tokenVersion !== user.tokenVersion) {
+      res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
       return;
     }
-    req.auth = { userId: user.id, role: user.role };
+    req.auth = { userId: user.id, role: user.role, tokenVersion: user.tokenVersion };
     next();
   } catch {
     res.status(401).json({ error: 'Invalid or expired token' });

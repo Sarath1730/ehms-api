@@ -27,22 +27,38 @@ async function main() {
       id: 'default',
       collegeName: 'Sri Sakthi College of Engineering & Tech',
       collegeSubtitle: 'Controller of Examinations • Hall Allotment Portal',
-      accentColor: 'rose',
+      accentColor: 'blue',
       compactSidebar: false,
     },
   });
 
-  // 2. Default Admin User (coe@college.edu / admin123)
-  const adminHash = await bcrypt.hash('admin123', 10);
+  // 2. Initial Admin User from environment variables
+  const adminName = (process.env.ADMIN_INITIAL_USERNAME || 'Admin').trim();
+  const adminEmail = (process.env.ADMIN_INITIAL_EMAIL || '').trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_INITIAL_PASSWORD || '';
+
+  if (!adminEmail || adminPassword.length < 8) {
+    throw new Error(
+      'Missing or invalid ADMIN_INITIAL_EMAIL / ADMIN_INITIAL_PASSWORD (min 8 chars) in .env'
+    );
+  }
+
+  const adminHash = await bcrypt.hash(adminPassword, 10);
   await prisma.user.upsert({
-    where: { email: 'coe@college.edu' },
-    update: {},
-    create: {
-      name: 'Dr. Rajeshwaran K',
-      email: 'coe@college.edu',
+    where: { email: adminEmail },
+    update: {
+      name: adminName,
       passwordHash: adminHash,
       role: 'Admin',
       status: 'Active',
+    },
+    create: {
+      name: adminName,
+      email: adminEmail,
+      passwordHash: adminHash,
+      role: 'Admin',
+      status: 'Active',
+      mustChangePassword: false,
     },
   });
 

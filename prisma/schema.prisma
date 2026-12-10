@@ -8,15 +8,34 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         String   @default("Staff") // Admin | Exam Cell | Staff | Invigilator
-  status       String   @default("Active") // Active | Inactive
-  createdAt    DateTime @default(now()) @map("created_at")
+  id                 String   @id @default(cuid())
+  name               String
+  email              String   @unique
+  passwordHash       String   @map("password_hash")
+  role               String   @default("Staff") // Admin | Exam Cell | Staff | Invigilator
+  status             String   @default("Active") // Active | Inactive
+  tokenVersion       Int      @default(0) @map("token_version")
+  mustChangePassword Boolean  @default(false) @map("must_change_password")
+  createdAt          DateTime @default(now()) @map("created_at")
 
   @@map("users")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?  @map("actor_id")
+  actorRole   String   @map("actor_role")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  detailsJson String?  @map("details_json")
+  ipAddress   String?  @map("ip_address")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([actorId])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
 }
 
 model RolePermission {
@@ -82,6 +101,7 @@ model Subject {
   exams      Exam[]
   seats      SeatAllocation[]
 
+  @@index([classId])
   @@map("subjects")
 }
 
@@ -95,6 +115,7 @@ model Student {
   classGroup ClassGroup       @relation(fields: [classId], references: [id], onDelete: Restrict)
   seats      SeatAllocation[]
 
+  @@index([classId])
   @@map("students")
 }
 
@@ -138,6 +159,8 @@ model Exam {
   seats      SeatAllocation[]
 
   @@unique([date, session, classId])
+  @@index([date])
+  @@index([classId])
   @@map("exams")
 }
 
@@ -154,12 +177,16 @@ model RoomAllotment {
   seats       SeatAllocation[]
 
   @@unique([date, session, roomId])
+  @@unique([date, session, invigilatorId])
+  @@index([date, session])
   @@map("room_allotments")
 }
 
 model SeatAllocation {
   id          String  @id @default(cuid())
   allotmentId String  @map("allotment_id")
+  date        String
+  session     String
   seatLabel   String  @map("seat_label")
   row         Int
   col         Int
@@ -176,5 +203,8 @@ model SeatAllocation {
   subject    Subject?      @relation(fields: [subjectId], references: [id], onDelete: SetNull)
 
   @@unique([allotmentId, row, col, benchSlot])
+  @@unique([studentId, date, session])
+  @@index([studentId])
+  @@index([examId])
   @@map("seat_allocations")
 }
